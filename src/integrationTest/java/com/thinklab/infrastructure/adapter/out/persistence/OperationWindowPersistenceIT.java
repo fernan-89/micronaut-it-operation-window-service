@@ -1,5 +1,6 @@
 package com.thinklab.infrastructure.adapter.out.persistence;
 
+import com.thinklab.kit.test.Containers;
 import com.thinklab.domain.exception.MaintenanceTicketNotFoundException;
 import com.thinklab.domain.exception.WindowNotFoundException;
 import com.thinklab.domain.model.MaintenanceTicket;
@@ -53,7 +54,7 @@ class OperationWindowPersistenceIT implements TestPropertyProvider {
 
     @Override
     public Map<String, String> getProperties() {
-        return Map.of("mongodb.uri", MongoContainer.uri(DATABASE));
+        return Map.of("mongodb.uri", Containers.mongoUri(DATABASE));
     }
 
     @Inject
