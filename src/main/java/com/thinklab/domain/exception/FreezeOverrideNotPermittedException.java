@@ -1,5 +1,7 @@
 package com.thinklab.domain.exception;
 
+import com.thinklab.kit.domain.BusinessException;
+
 /**
  * Domain Exception: the caller's role may not be granted a CHANGE_FREEZE override (ADR-021). The window can still be scheduled
  * without the override.

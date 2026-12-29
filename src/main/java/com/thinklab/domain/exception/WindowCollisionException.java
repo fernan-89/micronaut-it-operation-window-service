@@ -1,6 +1,7 @@
 package com.thinklab.domain.exception;
 
 import com.thinklab.domain.service.WindowCollisionChecker.WindowConflict;
+import com.thinklab.kit.domain.BusinessException;
 
 import java.util.List;
 
