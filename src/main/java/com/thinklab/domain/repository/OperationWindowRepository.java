@@ -2,6 +2,8 @@ package com.thinklab.domain.repository;
 
 import com.thinklab.domain.model.OperationWindow;
 import com.thinklab.domain.model.OperationWindow.WindowStatus;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -23,11 +25,12 @@ public interface OperationWindowRepository {
 
     /**
      * Tenant-scoped listing.
+     * One part of the list, newest first.
      *
      * @param status  optional status filter ({@code null} = any)
      * @param assetId optional target-asset filter ({@code null} = any)
      */
-    Flux<OperationWindow> findAllByOrganisationId(UUID organisationId, WindowStatus status, UUID assetId);
+    Mono<Page<OperationWindow>> findAllByOrganisationId(UUID organisationId, WindowStatus status, UUID assetId, PageRequest part);
 
     /**
      * Coarse candidate query for the collision check: every <b>active</b> window of the tenant whose

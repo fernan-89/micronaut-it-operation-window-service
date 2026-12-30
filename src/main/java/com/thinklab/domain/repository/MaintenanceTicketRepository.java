@@ -3,7 +3,8 @@ package com.thinklab.domain.repository;
 import com.thinklab.domain.model.MaintenanceTicket;
 import com.thinklab.domain.model.MaintenanceTicket.Comment;
 import com.thinklab.domain.model.MaintenanceTicket.TicketStatus;
-import reactor.core.publisher.Flux;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
@@ -21,7 +22,8 @@ public interface MaintenanceTicketRepository {
 
     Mono<MaintenanceTicket> findById(UUID id, UUID organisationId);
 
-    Flux<MaintenanceTicket> findAllByOrganisationId(UUID organisationId, TicketStatus status);
+    /** One part of the list, newest first. */
+    Mono<Page<MaintenanceTicket>> findAllByOrganisationId(UUID organisationId, TicketStatus status, PageRequest part);
 
     Mono<Void> updateStatus(UUID id, TicketStatus status);
 

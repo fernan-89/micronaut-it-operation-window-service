@@ -8,15 +8,17 @@ import com.thinklab.domain.model.MaintenanceTicket;
 import com.thinklab.domain.model.MaintenanceTicket.TicketStatus;
 import com.thinklab.domain.repository.MaintenanceTicketRepository;
 import com.thinklab.kit.domain.HashServicePort;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -85,9 +87,9 @@ class MaintenanceTicketUseCaseTest {
     @Test
     void testRetrieveMaintenanceTicketsUseCase() {
         RetrieveMaintenanceTicketsUseCase useCase = new RetrieveMaintenanceTicketsUseCase(maintenanceTicketRepository);
-        when(maintenanceTicketRepository.findAllByOrganisationId(organisationId, null)).thenReturn(Flux.just(ticket));
+        when(maintenanceTicketRepository.findAllByOrganisationId(organisationId, null, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(ticket), null)));
 
-        StepVerifier.create(useCase.execute(organisationId, null))
+        StepVerifier.create(useCase.execute(organisationId, null, PageRequest.first()).flatMapIterable(Page::items))
                 .assertNext(res -> assertEquals(ticketId, res.id()))
                 .verifyComplete();
     }

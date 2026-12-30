@@ -24,9 +24,8 @@ public interface OperationWindowMongoRepository extends ReactorCrudRepository<Op
     /** The entity only if it belongs to the organisation: another tenant's is the same as none (ADR-029 of the tenant audit). */
     Mono<OperationWindowEntity> findByIdAndOrganisationId(UUID id, UUID organisationId);
 
-    Flux<OperationWindowEntity> findByOrganisationId(UUID organisationId);
-
-    Flux<OperationWindowEntity> findByOrganisationIdAndStatus(UUID organisationId, WindowStatus status);
+    /** What a part of the list has, which the adapter asks the driver for: in no order. */
+    Flux<OperationWindowEntity> findByIdIn(Collection<UUID> ids);
 
     /**
      * Overlap candidates: {@code startAt < end AND endAt > start} for the given statuses. The method

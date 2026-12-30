@@ -12,7 +12,10 @@ import com.thinklab.application.usecase.RescheduleOperationWindowUseCase;
 import com.thinklab.application.usecase.RetrieveOperationWindowUseCase;
 import com.thinklab.application.usecase.RetrieveOperationWindowsUseCase;
 import com.thinklab.domain.model.OperationWindow.WindowStatus;
+import com.thinklab.kit.page.PageRequest;
+import com.thinklab.kit.web.PageResponse;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
@@ -99,17 +102,23 @@ public class OperationWindowController {
         return retrieveOperationWindowUseCase.execute(id, UUID.fromString(tenantId)).map(HttpResponse::ok);
     }
 
-    /** Behavior Qualifier: {@code retrieve} (collection). Lists tenant-scoped windows, filterable by status / asset. */
+    /**
+     * Behavior Qualifier: {@code retrieve} (collection). Lists tenant-scoped windows, filterable by status / asset. Newest first, {@code limit}
+     * at a time (100, at most 500), with the next part in the {@code Link} header (kit ADR-018).
+     */
     @Get("/retrieve")
-    public Mono<List<OperationWindowResponse>> retrieveAll(
+    public Mono<HttpResponse<List<OperationWindowResponse>>> retrieveAll(
+            HttpRequest<?> request,
             @Header(TENANT_HEADER) @NotBlank String tenantId,
             @QueryValue @Nullable WindowStatus status,
-            @QueryValue @Nullable UUID assetId
+            @QueryValue @Nullable UUID assetId,
+            @QueryValue @Nullable Integer limit,
+            @QueryValue @Nullable String cursor
     ) {
         log.info("[ACTION: RETRIEVE_OPERATION_WINDOWS] Received request to list windows for organisation: {} status: {} asset: {}",
                 tenantId, status, assetId);
 
-        return Mono.defer(() -> retrieveOperationWindowsUseCase.execute(UUID.fromString(tenantId), status, assetId).collectList());
+        return Mono.defer(() -> retrieveOperationWindowsUseCase.execute(UUID.fromString(tenantId), status, assetId, PageRequest.of(limit, cursor))).map(page -> PageResponse.of(request, page));
     }
 
     /** Behavior Qualifier: {@code reschedule}. Moves a SCHEDULED window (409 on collision or wrong status). */

@@ -15,6 +15,10 @@ import com.thinklab.domain.exception.InvalidWindowStatusException;
 import com.thinklab.domain.exception.WindowNotFoundException;
 import com.thinklab.domain.model.OperationWindow.WindowStatus;
 import com.thinklab.domain.model.OperationWindow.WindowType;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +27,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -112,12 +115,12 @@ class OperationWindowControllerTest {
     @Test
     @DisplayName("retrieveAll scopes by tenant and forwards the status and asset filters")
     void retrieveAll() {
-        when(retrieveAllUseCase.execute(organisationId, WindowStatus.SCHEDULED, assetId)).thenReturn(Flux.just(sample));
-        when(retrieveAllUseCase.execute(organisationId, null, null)).thenReturn(Flux.just(sample, sample));
+        when(retrieveAllUseCase.execute(organisationId, WindowStatus.SCHEDULED, assetId, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(sample), null)));
+        when(retrieveAllUseCase.execute(organisationId, null, null, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(sample, sample), null)));
 
-        StepVerifier.create(controller.retrieveAll(organisationId.toString(), WindowStatus.SCHEDULED, assetId)).expectNext(List.of(sample)).verifyComplete();
-        StepVerifier.create(controller.retrieveAll(organisationId.toString(), null, null)).assertNext(list -> assertEquals(2, list.size())).verifyComplete();
-        StepVerifier.create(controller.retrieveAll("bad", null, null)).expectError(IllegalArgumentException.class).verify();
+        StepVerifier.create(controller.retrieveAll(HttpRequest.GET("/"), organisationId.toString(), WindowStatus.SCHEDULED, assetId, null, null).map(HttpResponse::body)).expectNext(List.of(sample)).verifyComplete();
+        StepVerifier.create(controller.retrieveAll(HttpRequest.GET("/"), organisationId.toString(), null, null, null, null).map(HttpResponse::body)).assertNext(list -> assertEquals(2, list.size())).verifyComplete();
+        StepVerifier.create(controller.retrieveAll(HttpRequest.GET("/"), "bad", null, null, null, null).map(HttpResponse::body)).expectError(IllegalArgumentException.class).verify();
     }
 
     @Test

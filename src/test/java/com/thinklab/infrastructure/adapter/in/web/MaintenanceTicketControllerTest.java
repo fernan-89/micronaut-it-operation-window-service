@@ -11,6 +11,10 @@ import com.thinklab.application.usecase.RetrieveMaintenanceTicketsUseCase;
 import com.thinklab.domain.exception.InvalidTicketStatusException;
 import com.thinklab.domain.exception.MaintenanceTicketNotFoundException;
 import com.thinklab.domain.model.MaintenanceTicket.TicketStatus;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Controller;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +24,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -93,12 +96,12 @@ class MaintenanceTicketControllerTest {
     @Test
     @DisplayName("retrieveAll scopes by tenant with and without a status filter")
     void retrieveAll() {
-        when(retrieveAllUseCase.execute(organisationId, TicketStatus.OPEN)).thenReturn(Flux.just(sample));
-        when(retrieveAllUseCase.execute(organisationId, null)).thenReturn(Flux.just(sample, sample));
+        when(retrieveAllUseCase.execute(organisationId, TicketStatus.OPEN, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(sample), null)));
+        when(retrieveAllUseCase.execute(organisationId, null, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(sample, sample), null)));
 
-        StepVerifier.create(controller.retrieveAll(organisationId.toString(), TicketStatus.OPEN)).expectNext(List.of(sample)).verifyComplete();
-        StepVerifier.create(controller.retrieveAll(organisationId.toString(), null)).assertNext(list -> assertEquals(2, list.size())).verifyComplete();
-        StepVerifier.create(controller.retrieveAll("bad", null)).expectError(IllegalArgumentException.class).verify();
+        StepVerifier.create(controller.retrieveAll(HttpRequest.GET("/"), organisationId.toString(), TicketStatus.OPEN, null, null).map(HttpResponse::body)).expectNext(List.of(sample)).verifyComplete();
+        StepVerifier.create(controller.retrieveAll(HttpRequest.GET("/"), organisationId.toString(), null, null, null).map(HttpResponse::body)).assertNext(list -> assertEquals(2, list.size())).verifyComplete();
+        StepVerifier.create(controller.retrieveAll(HttpRequest.GET("/"), "bad", null, null, null).map(HttpResponse::body)).expectError(IllegalArgumentException.class).verify();
     }
 
     @Test

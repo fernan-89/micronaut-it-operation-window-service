@@ -11,6 +11,8 @@ import com.thinklab.domain.model.OperationWindow.WindowStatus;
 import com.thinklab.domain.model.OperationWindow.WindowType;
 import com.thinklab.domain.repository.OperationWindowRepository;
 import com.thinklab.kit.domain.HashServicePort;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,7 @@ import reactor.test.StepVerifier;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -281,12 +284,12 @@ class OperationWindowUseCaseTest {
     @Test
     @DisplayName("Retrieve collection: forwards tenant, status and asset filters")
     void retrieveCollection() {
-        when(repository.findAllByOrganisationId(organisationId, WindowStatus.SCHEDULED, assetA)).thenReturn(Flux.just(existing));
-        when(repository.findAllByOrganisationId(organisationId, null, null)).thenReturn(Flux.empty());
+        when(repository.findAllByOrganisationId(organisationId, WindowStatus.SCHEDULED, assetA, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(existing), null)));
+        when(repository.findAllByOrganisationId(organisationId, null, null, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(), null)));
         RetrieveOperationWindowsUseCase useCase = new RetrieveOperationWindowsUseCase(repository);
 
-        StepVerifier.create(useCase.execute(organisationId, WindowStatus.SCHEDULED, assetA)).expectNextCount(1).verifyComplete();
-        StepVerifier.create(useCase.execute(organisationId, null, null)).verifyComplete();
+        StepVerifier.create(useCase.execute(organisationId, WindowStatus.SCHEDULED, assetA, PageRequest.first()).flatMapIterable(Page::items)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(useCase.execute(organisationId, null, null, PageRequest.first()).flatMapIterable(Page::items)).verifyComplete();
     }
 
     // ---------------------------------------------------------------- reschedule

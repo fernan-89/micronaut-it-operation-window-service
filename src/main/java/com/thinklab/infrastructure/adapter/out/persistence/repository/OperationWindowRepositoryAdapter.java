@@ -1,17 +1,26 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
+import com.mongodb.client.model.Filters;
 import com.thinklab.domain.exception.WindowNotFoundException;
 import com.thinklab.domain.model.OperationWindow;
 import com.thinklab.domain.model.OperationWindow.WindowStatus;
 import com.thinklab.domain.repository.OperationWindowRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.OperationWindowEntity;
+import com.thinklab.kit.data.ListOrder;
+import com.thinklab.kit.data.MongoPages;
+import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
+import org.bson.Document;
+import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -27,13 +36,17 @@ import java.util.UUID;
 public class OperationWindowRepositoryAdapter implements OperationWindowRepository {
 
     private static final Logger log = LoggerFactory.getLogger(OperationWindowRepositoryAdapter.class);
+    static final String COLLECTION_NAME = "operation_windows";
+    static final ListOrder<Document> NEWEST_FIRST = ListOrder.newestFirst("createdAt");
 
     private static final List<WindowStatus> ACTIVE_STATUSES = List.of(WindowStatus.SCHEDULED, WindowStatus.IN_PROGRESS);
 
     private final OperationWindowMongoRepository repository;
+    private final ServiceDatabase database;
 
-    public OperationWindowRepositoryAdapter(OperationWindowMongoRepository repository) {
+    public OperationWindowRepositoryAdapter(OperationWindowMongoRepository repository, ServiceDatabase database) {
         this.repository = Objects.requireNonNull(repository, "Infrastructure constraint violated: OperationWindowMongoRepository cannot be null.");
+        this.database = Objects.requireNonNull(database, "Infrastructure constraint violated: ServiceDatabase cannot be null.");
     }
 
     @Override
@@ -52,18 +65,20 @@ public class OperationWindowRepositoryAdapter implements OperationWindowReposito
     }
 
     @Override
-    public Flux<OperationWindow> findAllByOrganisationId(UUID organisationId, WindowStatus status, UUID assetId) {
+    public Mono<Page<OperationWindow>> findAllByOrganisationId(UUID organisationId, WindowStatus status, UUID assetId, PageRequest part) {
         log.debug("[PERSISTENCE] Listing OperationWindows for Organisation: {} [status={}] [asset={}]", organisationId, status, assetId);
 
-        Flux<OperationWindowEntity> source = status != null
-                ? repository.findByOrganisationIdAndStatus(organisationId, status)
-                : repository.findByOrganisationId(organisationId);
-
+        List<Bson> filters = new ArrayList<>();
+        filters.add(Filters.eq("organisationId", organisationId));
+        if (status != null) {
+            filters.add(Filters.eq("status", status.name()));
+        }
         if (assetId != null) {
-            source = source.filter(entity -> entity.targetAssetIds().contains(assetId));
+            filters.add(Filters.eq("targetAssetIds", assetId));
         }
 
-        return source.map(OperationWindowEntity::toDomain);
+        return MongoPages.readMapped(database.collection(COLLECTION_NAME), Filters.and(filters), NEWEST_FIRST, part, repository::findByIdIn, OperationWindowEntity::id)
+                .map(page -> page.map(OperationWindowEntity::toDomain));
     }
 
     @Override
