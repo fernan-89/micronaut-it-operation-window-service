@@ -4,10 +4,12 @@ import com.thinklab.application.dto.response.OperationWindowResponse;
 import com.thinklab.application.mapper.OperationWindowMapper;
 import com.thinklab.domain.model.OperationWindow.WindowStatus;
 import com.thinklab.domain.repository.OperationWindowRepository;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
@@ -26,10 +28,10 @@ public class RetrieveOperationWindowsUseCase {
         this.repository = repository;
     }
 
-    public Flux<OperationWindowResponse> execute(UUID organisationId, WindowStatus status, UUID assetId) {
+    public Mono<Page<OperationWindowResponse>> execute(UUID organisationId, WindowStatus status, UUID assetId, PageRequest part) {
         log.info("[USE CASE] Retrieving operation windows for organisation: {} status: {} asset: {}", organisationId, status, assetId);
 
-        return repository.findAllByOrganisationId(organisationId, status, assetId)
-                .map(OperationWindowMapper::toResponse);
+        return repository.findAllByOrganisationId(organisationId, status, assetId, part)
+                .map(page -> page.map(OperationWindowMapper::toResponse));
     }
 }

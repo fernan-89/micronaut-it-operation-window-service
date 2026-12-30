@@ -1,12 +1,12 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
-import com.thinklab.domain.model.MaintenanceTicket.TicketStatus;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.MaintenanceTicketEntity;
 import io.micronaut.data.mongodb.annotation.MongoRepository;
 import io.micronaut.data.repository.reactive.ReactorCrudRepository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -24,7 +24,6 @@ public interface MaintenanceTicketMongoRepository extends ReactorCrudRepository<
     /** The entity only if it belongs to the organisation: another tenant's is the same as none (ADR-029 of the tenant audit). */
     Mono<MaintenanceTicketEntity> findByIdAndOrganisationId(UUID id, UUID organisationId);
 
-    Flux<MaintenanceTicketEntity> findByOrganisationId(UUID organisationId);
-
-    Flux<MaintenanceTicketEntity> findByOrganisationIdAndStatus(UUID organisationId, TicketStatus status);
+    /** What a part of the list has, which the adapter asks the driver for: in no order. */
+    Flux<MaintenanceTicketEntity> findByIdIn(Collection<UUID> ids);
 }

@@ -1,10 +1,17 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
+import com.mongodb.reactivestreams.client.FindPublisher;
+import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.domain.exception.WindowNotFoundException;
 import com.thinklab.domain.model.OperationWindow;
 import com.thinklab.domain.model.OperationWindow.WindowStatus;
 import com.thinklab.domain.model.OperationWindow.WindowType;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.OperationWindowEntity;
+import com.thinklab.kit.data.DeclaredIndexes;
+import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.PageRequest;
+import org.bson.Document;
+import org.bson.conversions.Bson;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.reactivestreams.Subscriber;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -19,6 +27,7 @@ import reactor.test.StepVerifier;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -26,9 +35,13 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,6 +49,7 @@ import static org.mockito.Mockito.when;
 class OperationWindowRepositoryAdapterTest {
 
     @Mock private OperationWindowMongoRepository repository;
+    @Mock private ServiceDatabase database;
 
     private OperationWindowRepositoryAdapter adapter;
     private UUID organisationId;
@@ -49,7 +63,7 @@ class OperationWindowRepositoryAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new OperationWindowRepositoryAdapter(repository);
+        adapter = new OperationWindowRepositoryAdapter(repository, database);
         organisationId = UUID.randomUUID();
         assetA = UUID.randomUUID();
         assetB = UUID.randomUUID();
@@ -63,9 +77,10 @@ class OperationWindowRepositoryAdapterTest {
     }
 
     @Test
-    @DisplayName("the constructor rejects a null repository")
+    @DisplayName("the constructor rejects a null collaborator")
     void constructor() {
-        assertThrows(NullPointerException.class, () -> new OperationWindowRepositoryAdapter(null));
+        assertThrows(NullPointerException.class, () -> new OperationWindowRepositoryAdapter(null, database));
+        assertThrows(NullPointerException.class, () -> new OperationWindowRepositoryAdapter(repository, null));
     }
 
     @Test
@@ -93,24 +108,46 @@ class OperationWindowRepositoryAdapterTest {
         StepVerifier.create(adapter.findById(window.getId(), window.getOrganisationId())).verifyComplete();
     }
 
-    @Test
-    @DisplayName("findAllByOrganisationId uses the status-scoped query only when a status is given")
-    void findAllStatusScoping() {
-        when(repository.findByOrganisationIdAndStatus(organisationId, WindowStatus.SCHEDULED)).thenReturn(Flux.just(entityA));
-        when(repository.findByOrganisationId(organisationId)).thenReturn(Flux.just(entityA, entityB));
-
-        StepVerifier.create(adapter.findAllByOrganisationId(organisationId, WindowStatus.SCHEDULED, null)).expectNextCount(1).verifyComplete();
-        StepVerifier.create(adapter.findAllByOrganisationId(organisationId, null, null)).expectNextCount(2).verifyComplete();
+    /** What the driver answers when it is asked which windows the part has. */
+    @SuppressWarnings("unchecked")
+    private MongoCollection<Document> part(OperationWindowEntity... read) {
+        MongoCollection<Document> collection = mock(MongoCollection.class);
+        FindPublisher<Document> found = mock(FindPublisher.class, RETURNS_SELF);
+        doAnswer(call -> {
+            Flux.fromArray(read).map(entity -> new Document("_id", entity.id()).append("createdAt", Date.from(entity.createdAt()))).subscribe(call.<Subscriber<Document>>getArgument(0));
+            return null;
+        }).when(found).subscribe(any());
+        when(collection.find(any(Bson.class))).thenReturn(found);
+        when(database.collection("operation_windows")).thenReturn(collection);
+        return collection;
     }
 
     @Test
-    @DisplayName("findAllByOrganisationId filters by target asset in memory")
-    void findAllAssetFilter() {
-        when(repository.findByOrganisationId(organisationId)).thenReturn(Flux.just(entityA, entityB));
+    @DisplayName("a part of the list is of the organisation, of one status or one asset only when it was asked, and comes in the order it was read")
+    void findAll() {
+        MongoCollection<Document> windows = part(entityB, entityA);
+        when(repository.findByIdIn(List.of(entityB.id(), entityA.id()))).thenReturn(Flux.just(entityA, entityB));
 
-        StepVerifier.create(adapter.findAllByOrganisationId(organisationId, null, assetB))
-                .expectNextMatches(found -> found.getTitle().equals("Other"))
-                .verifyComplete();
+        List<OperationWindow> read = adapter.findAllByOrganisationId(organisationId, WindowStatus.SCHEDULED, assetB, PageRequest.first()).block().items();
+        adapter.findAllByOrganisationId(organisationId, null, null, PageRequest.first()).block();
+
+        assertEquals(List.of(entityB.id(), entityA.id()), read.stream().map(OperationWindow::getId).toList());
+        ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
+        verify(windows, times(2)).find(filter.capture());
+        String full = filter.getAllValues().get(0).toString();
+        assertTrue(full.contains(organisationId.toString()) && full.contains("SCHEDULED") && full.contains(assetB.toString()));
+        String bare = filter.getAllValues().get(1).toString();
+        assertTrue(bare.contains(organisationId.toString()) && !bare.contains("status") && !bare.contains("targetAssetIds"));
+    }
+
+    @Test
+    @DisplayName("the indexes of the two lists are asked for")
+    void indexes() {
+        assertEquals("operation_windows", new OperationWindowIndexes().collection());
+        assertEquals("maintenance_tickets", new MaintenanceTicketIndexes().collection());
+        for (DeclaredIndexes declared : List.of(new OperationWindowIndexes(), new MaintenanceTicketIndexes())) {
+            assertEquals(List.of("organisationId_1_createdAt_-1__id_-1"), declared.indexes().stream().map(index -> index.getOptions().getName()).toList());
+        }
     }
 
     @Test

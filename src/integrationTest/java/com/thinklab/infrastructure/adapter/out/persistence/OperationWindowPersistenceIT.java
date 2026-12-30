@@ -1,5 +1,7 @@
 package com.thinklab.infrastructure.adapter.out.persistence;
 
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import com.thinklab.kit.test.Containers;
 import com.thinklab.domain.exception.MaintenanceTicketNotFoundException;
 import com.thinklab.domain.exception.WindowNotFoundException;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.TestInstance;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -30,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -140,9 +144,9 @@ class OperationWindowPersistenceIT implements TestPropertyProvider {
         OperationWindow other = window(organisation, 12, 13, UUID.randomUUID());
         windows.updateStatus(other.getId(), WindowStatus.CANCELLED).block();
 
-        assertEquals(Set.of(withAsset.getId(), other.getId()), ids(windows.findAllByOrganisationId(organisation, null, null).collectList().block()));
-        assertEquals(Set.of(withAsset.getId()), ids(windows.findAllByOrganisationId(organisation, WindowStatus.SCHEDULED, null).collectList().block()));
-        assertEquals(Set.of(withAsset.getId()), ids(windows.findAllByOrganisationId(organisation, null, asset).collectList().block()));
+        assertEquals(Set.of(withAsset.getId(), other.getId()), ids(windows.findAllByOrganisationId(organisation, null, null, PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
+        assertEquals(Set.of(withAsset.getId()), ids(windows.findAllByOrganisationId(organisation, WindowStatus.SCHEDULED, null, PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
+        assertEquals(Set.of(withAsset.getId()), ids(windows.findAllByOrganisationId(organisation, null, asset, PageRequest.first()).flatMapIterable(Page::items).collectList().block()));
         assertEquals(Set.of(asset), windows.findById(withAsset.getId(), withAsset.getOrganisationId()).block().getTargetAssetIds());
     }
 
@@ -187,8 +191,8 @@ class OperationWindowPersistenceIT implements TestPropertyProvider {
         assertEquals(List.of(first, second), found.getComments());
         assertEquals(TicketStatus.COMPLETED, found.getStatus());
         assertEquals(Set.of(untouched.getId()),
-                tickets.findAllByOrganisationId(organisation, TicketStatus.OPEN).map(MaintenanceTicket::getId).collect(Collectors.toSet()).block());
-        assertEquals(2, tickets.findAllByOrganisationId(organisation, null).count().block());
+                tickets.findAllByOrganisationId(organisation, TicketStatus.OPEN, PageRequest.first()).flatMapIterable(Page::items).map(MaintenanceTicket::getId).collect(Collectors.toSet()).block());
+        assertEquals(2, tickets.findAllByOrganisationId(organisation, null, PageRequest.first()).flatMapIterable(Page::items).count().block());
     }
 
     private static Set<UUID> ids(List<OperationWindow> list) {
@@ -214,5 +218,37 @@ class OperationWindowPersistenceIT implements TestPropertyProvider {
                 .explain(Document.class)).block();
         String winningPlan = plan.get("queryPlanner", Document.class).get("winningPlan", Document.class).toJson();
         assertTrue(winningPlan.contains("IXSCAN") && winningPlan.contains("organisationId_1_status_1_startAt_1"), winningPlan);
+    }
+
+    @Test
+    @DisplayName("the list comes in parts, newest first: what is created in between repeats nothing and leaves nothing out")
+    void operationWindowsInParts() {
+        UUID organisation = UUID.randomUUID();
+        List<UUID> stored = Flux.range(0, 5).delayElements(Duration.ofMillis(5)).concatMap(i -> windows.create(OperationWindow.createNew(UUID.randomUUID(), organisation, "Patch", null, WindowType.PATCHING, Set.of(UUID.randomUUID()), Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200), null, "planner"))).map(OperationWindow::getId).collectList().block();
+
+        Page<OperationWindow> first = windows.findAllByOrganisationId(organisation, null, null, PageRequest.of(2, null)).block();
+        windows.create(OperationWindow.createNew(UUID.randomUUID(), organisation, "Patch", null, WindowType.PATCHING, Set.of(UUID.randomUUID()), Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200), null, "planner")).block();
+        Page<OperationWindow> second = windows.findAllByOrganisationId(organisation, null, null, PageRequest.of(2, first.next())).block();
+        Page<OperationWindow> last = windows.findAllByOrganisationId(organisation, null, null, PageRequest.of(2, second.next())).block();
+
+        List<UUID> read = Stream.of(first, second, last).flatMap(part -> part.items().stream()).map(OperationWindow::getId).toList();
+        assertEquals(stored.reversed(), read);
+        assertNull(last.next());
+    }
+
+    @Test
+    @DisplayName("the list comes in parts, newest first: what is created in between repeats nothing and leaves nothing out")
+    void maintenanceTicketsInParts() {
+        UUID organisation = UUID.randomUUID();
+        List<UUID> stored = Flux.range(0, 5).delayElements(Duration.ofMillis(5)).concatMap(i -> tickets.create(MaintenanceTicket.createNew(UUID.randomUUID(), organisation, UUID.randomUUID(), "Fan noise", "loud"))).map(MaintenanceTicket::getId).collectList().block();
+
+        Page<MaintenanceTicket> first = tickets.findAllByOrganisationId(organisation, null, PageRequest.of(2, null)).block();
+        tickets.create(MaintenanceTicket.createNew(UUID.randomUUID(), organisation, UUID.randomUUID(), "Fan noise", "loud")).block();
+        Page<MaintenanceTicket> second = tickets.findAllByOrganisationId(organisation, null, PageRequest.of(2, first.next())).block();
+        Page<MaintenanceTicket> last = tickets.findAllByOrganisationId(organisation, null, PageRequest.of(2, second.next())).block();
+
+        List<UUID> read = Stream.of(first, second, last).flatMap(part -> part.items().stream()).map(MaintenanceTicket::getId).toList();
+        assertEquals(stored.reversed(), read);
+        assertNull(last.next());
     }
 }

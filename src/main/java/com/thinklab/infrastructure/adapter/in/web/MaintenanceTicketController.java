@@ -9,7 +9,10 @@ import com.thinklab.application.usecase.InitiateMaintenanceTicketUseCase;
 import com.thinklab.application.usecase.RetrieveMaintenanceTicketUseCase;
 import com.thinklab.application.usecase.RetrieveMaintenanceTicketsUseCase;
 import com.thinklab.domain.model.MaintenanceTicket.TicketStatus;
+import com.thinklab.kit.page.PageRequest;
+import com.thinklab.kit.web.PageResponse;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
@@ -88,15 +91,21 @@ public class MaintenanceTicketController {
                 .map(HttpResponse::ok);
     }
 
-    /** Behavior Qualifier: {@code retrieve} (collection). Lists tenant-scoped MaintenanceTickets. */
+    /**
+     * Behavior Qualifier: {@code retrieve} (collection). Lists tenant-scoped MaintenanceTickets. Newest first, {@code limit} at a time (100, at
+     * most 500), with the next part in the {@code Link} header (kit ADR-018).
+     */
     @Get("/retrieve")
-    public Mono<List<MaintenanceTicketResponse>> retrieveAll(
+    public Mono<HttpResponse<List<MaintenanceTicketResponse>>> retrieveAll(
+            HttpRequest<?> request,
             @Header(TENANT_HEADER) @NotBlank String tenantId,
-            @QueryValue @Nullable TicketStatus status
+            @QueryValue @Nullable TicketStatus status,
+            @QueryValue @Nullable Integer limit,
+            @QueryValue @Nullable String cursor
     ) {
         log.info("[ACTION: RETRIEVE_MAINTENANCE_TICKETS] Received request to list tickets for organisation: {} [status={}]", tenantId, status);
 
-        return Mono.defer(() -> retrieveMaintenanceTicketsUseCase.execute(UUID.fromString(tenantId), status).collectList());
+        return Mono.defer(() -> retrieveMaintenanceTicketsUseCase.execute(UUID.fromString(tenantId), status, PageRequest.of(limit, cursor))).map(page -> PageResponse.of(request, page));
     }
 
     /** Behavior Qualifier: {@code comment/initiate}. Captures a comment, optionally advancing the FSM. */

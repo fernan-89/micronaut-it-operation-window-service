@@ -64,7 +64,7 @@ and logged at WARN. With security on it also needs the verified role ADMIN or SE
 |---|---|
 | initiate (409 on collision) | `POST /it-operation-window/v1/initiate` |
 | retrieve (single) | `GET /it-operation-window/v1/{id}/retrieve` |
-| retrieve (collection, filters `status`, `assetId`) | `GET /it-operation-window/v1/retrieve` |
+| retrieve (collection, filters `status`, `assetId`) | `GET /it-operation-window/v1/retrieve`: comes in parts, newest first, 100 at a time and at most 500 with `limit`, the address of the next one in the `Link` header (kit ADR-018) |
 | reschedule | `PUT /it-operation-window/v1/{id}/reschedule` |
 | control/start, complete, cancel | `PUT /it-operation-window/v1/{id}/control/{action}` |
 | collision-check/evaluate (dry-run) | `POST /it-operation-window/v1/collision-check/evaluate` |
@@ -74,7 +74,7 @@ and logged at WARN. With security on it also needs the verified role ADMIN or SE
 | Behavior Qualifier | Method & Path |
 |---|---|
 | initiate | `POST .../maintenance-ticket/initiate` |
-| retrieve (single / collection) | `GET .../maintenance-ticket/{id}/retrieve`, `GET .../maintenance-ticket/retrieve` |
+| retrieve (single / collection) | `GET .../maintenance-ticket/{id}/retrieve`, `GET .../maintenance-ticket/retrieve`: comes in parts, newest first, 100 at a time and at most 500 with `limit`, the address of the next one in the `Link` header (kit ADR-018) |
 | comment/initiate (may advance the FSM) | `POST .../maintenance-ticket/{id}/comment/initiate` |
 | control/{status} | `PUT .../maintenance-ticket/{id}/control/{OPEN\|IN_ANALYSIS\|AWAITING_PARTS\|COMPLETED}` |
 
